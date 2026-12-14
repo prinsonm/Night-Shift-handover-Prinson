@@ -10,6 +10,10 @@ CREATE TABLE intervals (
 CREATE TABLE incidents (
     site_id TEXT, cells TEXT, start_ts TEXT, end_ts TEXT, planned INTEGER, ticket TEXT
 );
+CREATE TABLE sleeping (
+    cell_id TEXT, site_id TEXT, start_ts TEXT, end_ts TEXT, slots INTEGER,
+    day1_avg_bytes INTEGER, day2_avg_bytes INTEGER, score REAL
+);
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
 """
 

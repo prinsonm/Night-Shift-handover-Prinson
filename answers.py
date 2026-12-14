@@ -38,13 +38,8 @@ def main():
     print(f"A4 Mean PRB:            {one(A4):.2f} %")
     print(f"     SQL: {A4}")
 
-    has_sleeping = con.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sleeping'").fetchone()
-    if has_sleeping:
-        cells = [r[0] for r in con.execute(A5)]
-        print(f"A5 Sleeping cells:      {','.join(cells) if cells else '(none)'}")
-    else:
-        print("A5 Sleeping cells:      not computed yet (no 'sleeping' table)")
+    cells = [r[0] for r in con.execute(A5)]
+    print(f"A5 Sleeping cells:      {','.join(cells) if cells else '(none)'}")
     print(f"     SQL: {A5}")
 
 

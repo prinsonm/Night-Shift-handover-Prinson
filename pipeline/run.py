@@ -11,6 +11,7 @@ import time
 import zlib
 
 from detect.incidents import build_incidents
+from detect.sleeping import build_sleeping
 from pipeline.worker import run_worker
 from pipeline.writer import create_schema, run_writer
 
@@ -62,18 +63,19 @@ def run(input_path, out_path, workers=4, cells_path="data/cells.csv",
 
     t1 = time.perf_counter()
     n_incidents = build_incidents(out_path, maintenance_path, cells_path)
+    n_sleeping = build_sleeping(out_path, cells_path)
     detect_s = time.perf_counter() - t1
 
     meta = {"rows": rows, "workers": workers, "ingest_seconds": round(ingest_s, 3),
             "rows_per_sec": round(rows / ingest_s), "detect_seconds": round(detect_s, 3),
-            "incidents": n_incidents}
+            "incidents": n_incidents, "sleeping_cells": n_sleeping}
     con = sqlite3.connect(out_path)
     con.executemany("INSERT INTO meta VALUES (?, ?)", [(k, str(v)) for k, v in meta.items()])
     con.commit()
     con.close()
 
     print(f"{rows:,} rows, {workers} workers: ingest {ingest_s:.2f} s ({rows / ingest_s:,.0f} rows/s), "
-          f"incident detection {detect_s:.2f} s, {n_incidents} incidents")
+          f"detection {detect_s:.2f} s, {n_incidents} incidents, {n_sleeping} sleeping cells")
     return meta
 
 
