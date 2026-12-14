@@ -38,7 +38,7 @@ Tests: `pytest`
 
 ## What I found wrong in the data dictionary
 
-<FILL: one or two sentences. Example shape: "The dictionary says X. The data shows Y (evidence: <numbers from profile.py>). I followed the data: <what the code does>.">
+The dictionary says ALPHA and CHARLIE send `prb_util` as a percentage and BRAVO as a ratio 0–1. The data shows BRAVO and CHARLIE are swapped: ALPHA and BRAVO are percentages (median 49.21 and 49.18, max 99.5) and CHARLIE is the ratio (median 0.49, max 0.995). I followed the data: only CHARLIE is multiplied by 100.
 
 Evidence: run `python profile.py`.
 
@@ -52,7 +52,7 @@ Evidence: run `python profile.py`.
   - **R2:** holds intervals until they are more than 2 hours older than the newest row seen (the watermark), then finalises them. No valid late row can arrive after that point. Anything left is flushed at end of stream.
   - **R3:** traffic = this reading − the previous reading in time order. If the counter went down, the cell restarted, so traffic = this reading. The first reading counts as 0.
   - **R4:** an interval is down only when `avail_sec == 0`. A missing row is recorded as missing, never as down.
-  - **R7:** PRB is normalised to 0–100 <FILL: which vendor(s) were ratios, per your finding>. Empty values are left out of averages.
+  - **R7:** PRB is normalised to 0–100 by multiplying CHARLIE (the only ratio vendor) by 100. Empty values are left out of averages.
 - **Output:** results go to `out/results.sqlite`, in tables `intervals`, `incidents`, `sleeping` and `meta`.
 
 ### Incidents (R5, R6)
