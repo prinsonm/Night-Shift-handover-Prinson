@@ -31,10 +31,9 @@ python answers.py
 # 6. Start the API (port 8000)
 uvicorn api.main:app --port 8000
 
-# 7. Start the console (new terminal)
+# 7. Start the console (new terminal); Vite proxies /api to the API on port 8000
 cd web
-npm install
-npm run dev
+npm install && npm run dev
 # open http://localhost:5173
 ```
 
