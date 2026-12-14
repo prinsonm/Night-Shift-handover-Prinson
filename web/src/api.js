@@ -22,13 +22,16 @@ export function useApi(path) {
 }
 
 export const STATE_COLORS = {
-  0: "#22c55e", // ok
+  0: "#14532d", // ok: dark muted green, so problems stand out
   1: "#ef4444", // down
-  2: "#374151", // missing
-  3: "#a855f7", // sleeping
-  4: "#0f172a", // decommissioned
+  2: "#475569", // missing
+  3: "#c084fc", // sleeping
+  4: "#0b0f14", // decommissioned (page background)
   5: "#38bdf8", // backfilled-late
 };
+
+/** States drawn again on top, 1px taller, so they pop on the dense map. */
+export const PROBLEM_STATES = ["1", "3", "5"];
 
 export const fmtInt = (n) => Number(n).toLocaleString("en-US");
 export const fmtGb = (n) =>

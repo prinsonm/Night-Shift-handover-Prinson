@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { STATE_COLORS } from "./api.js";
+import { PROBLEM_STATES, STATE_COLORS } from "./api.js";
 
 const LEFT = 64; // gutter for cluster labels
 const TOP = 28; // room for hour ticks
@@ -82,6 +82,15 @@ export default function Heatmap({ data }) {
     off.getContext("2d").putImageData(bitmap, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(off, LEFT, TOP, width - LEFT, rows * ROW_H);
+
+    // problem states (down, sleeping, late) again, 1px taller, so they stand out from the muted ok cells
+    data.states.forEach((states, r) => {
+      for (let c = 0; c < cols; c++) {
+        if (!PROBLEM_STATES.includes(states[c])) continue;
+        ctx.fillStyle = STATE_COLORS[states[c]];
+        ctx.fillRect(LEFT + c * cellW, TOP + r * ROW_H - 0.5, Math.max(cellW, 1.5), ROW_H + 1);
+      }
+    });
 
     // maintenance windows: cyan outline over the site's rows
     ctx.strokeStyle = "rgba(34,211,238,0.9)";
