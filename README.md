@@ -18,16 +18,20 @@ pip install -r requirements.txt
 # 2. Put the three files from the assessment page into data/ (they are not committed)
 #    data/kpi_5min.csv  data/cells.csv  data/maintenance.csv
 
-# 3. Run the pipeline (streams the feed, builds intervals, incidents, sleeping cells)
-python -m pipeline.run --input data/kpi_5min.csv --workers 4 --out out/results.sqlite
+# 3. Baseline: stream the feed with the original rules (incident = 2+ down intervals)
+python -m pipeline.run --input data/kpi_5min.csv --workers 4 --min-down 2 --out out/baseline.sqlite
 
-# 4. Print the seven answers
+# 4. Change request: apply the late rows to a copy of the baseline (no feed re-read; incident = 3+)
+#    (also needs data/kpi_late.csv)
+python -m pipeline.backfill --late data/kpi_late.csv --from out/baseline.sqlite --db out/results.sqlite
+
+# 5. Print the seven answers (A1-A5 from the baseline, A6-A7 after the change) and a before/after table
 python answers.py
 
-# 5. Start the API (port 8000)
+# 6. Start the API (port 8000)
 uvicorn api.main:app --port 8000
 
-# 6. Start the console (new terminal)
+# 7. Start the console (new terminal)
 cd web
 npm install
 npm run dev
@@ -53,10 +57,10 @@ Evidence: run `python profile.py`.
   - **R3:** traffic = this reading − the previous reading in time order. If the counter went down, the cell restarted, so traffic = this reading. The first reading counts as 0.
   - **R4:** an interval is down only when `avail_sec == 0`. A missing row is recorded as missing, never as down.
   - **R7:** PRB is normalised to 0–100 by multiplying CHARLIE (the only ratio vendor) by 100. Empty values are left out of averages.
-- **Output:** results go to `out/results.sqlite`, in tables `intervals`, `incidents`, `sleeping` and `meta`.
+- **Output:** results go to sqlite (`out/baseline.sqlite`, then `out/results.sqlite` after the change request), in tables `intervals` (including the raw `dl_bytes_total` counter), `incidents`, `sleeping` and `meta`.
 
 ### Incidents (R5, R6)
-- **R5:** an incident is 2 or more consecutive down intervals for one cell. A missing row inside a down run breaks the run: missing is not down (R4), so the intervals either side are not consecutive downs.
+- **R5:** an incident is 3 or more consecutive down intervals for one cell (the change request raised it from 2; A3 uses 2, A7 uses 3, both set in `pipeline/config.py`). A missing row inside a down run breaks the run: missing is not down (R4), so the intervals either side are not consecutive downs.
 - **Site merge:** incidents on cells of the same site that overlap in time are merged into one site incident.
 - **R6:** maintenance windows are given in IST and converted to UTC (−5:30). An incident is planned only if it falls fully inside an approved window for its site. Everything else is unplanned.
 - **Decommissioned cells:** silence after `decommissioned_at` is expected and is never treated as a fault.
@@ -115,7 +119,55 @@ Measured on <FILL: your laptop CPU / cores>, full file (278,569 rows):
 
 ## Change request
 
-<FILL: what was asked, what I changed (files), and how I tested it.>
+**Asked:**
+1. A collector was offline and later sent what it held, in `data/kpi_late.csv`. These rows are more than 2 hours late, and R1 still applies.
+2. An incident now needs 3 down intervals in a row, not 2.
+
+Then answer A6 and A7 without re-reading the whole feed.
+
+**What the late file holds** (92 rows, 29 cells, every `ingest_seq` higher than the main feed's):
+- 69 rows fill gaps and 23 replace stored readings. None is ignored.
+- **MH5212-1/2/3, 2026-12-08 06:45–07:45 UTC (39 rows).** A whole-site outage (07:00–07:35, `avail_sec = 0`), followed by a counter restart at 07:35. Before the backfill, this was a 70-minute gap. The outage was invisible, and the 07:50 readings were taken as restarts, giving 2.2–2.97 GB spikes. With the rows in place, the volumes are normal (for example MH5212-2 at 07:50 is 0.65 GB) and the outage is a new unplanned incident.
+- **MH5263-1/2/3, 2026-12-07 21:40–22:25 (30 rows).** Normal low traffic that fills a gap. The gap's traffic had been lumped into the 22:30 reading.
+- **23 cells at 2026-12-08 23:55.** Corrected readings for the last interval.
+
+**What I changed:**
+- **The raw counter is now stored.** `intervals` keeps `dl_bytes_total`, so R3 can be recomputed without the feed. The database didn't store it before, so I rebuilt the baseline from the full feed **once** with the main pipeline. That was the only full re-read.
+- **`pipeline/backfill.py`** streams the late file row by row, with no 2-hour limit.
+  - **R1:** a late row is inserted if its slot is missing. It replaces the stored reading only if its `ingest_seq` is higher, and is otherwise ignored.
+  - **Per-row cleaning** reuses `parse()` from `pipeline/worker.py` (R4 down, R7 PRB).
+  - **R3:** volumes are recomputed in time order, from the stored counters, **only for the 29 affected cells**.
+  - **Detection:** incidents and sleeping cells are then rebuilt from the `intervals` table.
+  - `--from out/baseline.sqlite` copies the baseline first, so the "before" database stays as it was.
+- **`pipeline/config.py`:** `MIN_DOWN_INTERVALS = 3`, plus `ORIGINAL_MIN_DOWN_INTERVALS = 2` for the baseline (`pipeline.run --min-down 2`).
+- **`answers.py`** takes A1–A5 from the baseline, A6–A7 from the database after the change, and prints a before/after table.
+
+**Results:**
+
+| | Before (baseline) | After the change | Why |
+|---|--:|--:|---|
+| Clean readings | 273,030 | 273,099 | +69 filled gaps |
+| Total traffic, GB (A2 → **A6**) | 71,273.21 | **71,280.47** | gaps filled, MH5212 false restarts removed, 23:55 readings corrected |
+| Unplanned incidents (A3 → **A7**) | 16 | **12** | see below |
+| Mean PRB, % | 42.14 | 42.14 | |
+| Sleeping cells | 6 | same 6 | no late row touches them |
+
+How unplanned incidents went from 16 to 12:
+- **The rule change alone** removes 5 two-interval incidents: MH7299, MH7696, MH7390, MH6239 and MH4982. That leaves 11.
+- **The late rows** add 1: MH5212, 07:00–07:35 on 2026-12-08, all three cells. That makes 12.
+
+**Backfill speed:** 92 rows in 0.39 s, about 240 rows/s. That number is not comparable with the main pipeline's rows/s. Most of the time goes on re-reading and updating about 16k stored readings of the 29 affected cells, not on the 92 late rows. Rebuilding detection takes another 3.7 s.
+
+**How I tested:**
+- **`tests/test_backfill.py`:**
+  - A late row that fills a gap changes the next reading's volume.
+  - A late row with a higher seq replaces the stored reading, and the following volume is recomputed.
+  - A late row with a lower seq is ignored.
+  - Other cells are untouched.
+  - A filled gap joins two 2-interval down runs into one incident.
+  - A late CHARLIE PRB value is multiplied by 100.
+- **`tests/test_incidents.py`:** updated for the 3-interval rule. 2 in a row is no longer an incident, 3 is, and the original rule still gives the baseline result.
+- **Independent check:** I deduplicated both CSVs directly, with no pipeline code, and recomputed R3. It gives the same 273,099 readings and 71,280.47 GB.
 
 ## What I cut / would do next
 
@@ -133,7 +185,7 @@ api/        FastAPI read-only endpoints
 web/        React + Vite console
 tests/      pytest with small hand-made CSVs
 profile.py  data checks used to find the dictionary error
-answers.py  prints the seven answers
+answers.py  prints the seven answers (A1-A5 baseline, A6-A7 after the change request)
 ```
 
 Data files are not committed, as the brief asks.

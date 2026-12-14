@@ -37,11 +37,14 @@ D1-1,D1,CL-01,ALPHA,700,decommissioned,2026-12-07T00:10:00Z
 
 @pytest.fixture
 def run_pipeline(tmp_path):
-    """Return a function: (kpi_rows, maintenance_rows="", workers=1) -> sqlite3.Connection."""
+    """Return a function: (kpi_rows, maintenance_rows="", workers=1, late_rows=None) -> sqlite3.Connection.
+
+    late_rows: if given, written to late.csv and applied with pipeline.backfill after the main run.
+    """
 
     calls = []
 
-    def _run(kpi_rows, maintenance_rows="", workers=1):
+    def _run(kpi_rows, maintenance_rows="", workers=1, late_rows=None):
         from pipeline.run import run  # imported here so collection works before the pipeline exists
 
         # Own folder per call: a test may run twice, and Windows can't delete an open sqlite file.
@@ -57,6 +60,12 @@ def run_pipeline(tmp_path):
         maint.write_text(MAINT_HEADER + "\n" + textwrap.dedent(maintenance_rows).strip() + "\n")
 
         run(str(kpi), str(out), workers=workers, cells_path=str(cells), maintenance_path=str(maint))
+
+        if late_rows is not None:
+            from pipeline.backfill import backfill
+            late = d / "late.csv"
+            late.write_text(KPI_HEADER + "\n" + textwrap.dedent(late_rows).strip() + "\n")
+            backfill(str(late), str(out), cells_path=str(cells), maintenance_path=str(maint))
 
         con = sqlite3.connect(out)
         con.row_factory = sqlite3.Row

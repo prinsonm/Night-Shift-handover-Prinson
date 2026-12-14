@@ -12,6 +12,7 @@ import zlib
 
 from detect.incidents import build_incidents
 from detect.sleeping import build_sleeping
+from pipeline.config import MIN_DOWN_INTERVALS, ORIGINAL_MIN_DOWN_INTERVALS
 from pipeline.worker import run_worker
 from pipeline.writer import create_schema, run_writer
 
@@ -25,7 +26,7 @@ def load_vendors(cells_path):
 
 
 def run(input_path, out_path, workers=4, cells_path="data/cells.csv",
-        maintenance_path="data/maintenance.csv"):
+        maintenance_path="data/maintenance.csv", min_down=MIN_DOWN_INTERVALS):
     if os.path.exists(out_path):
         os.remove(out_path)          # every run starts from an empty results file
     create_schema(out_path)
@@ -62,13 +63,13 @@ def run(input_path, out_path, workers=4, cells_path="data/cells.csv",
     ingest_s = time.perf_counter() - t0
 
     t1 = time.perf_counter()
-    n_incidents = build_incidents(out_path, maintenance_path, cells_path)
+    n_incidents = build_incidents(out_path, maintenance_path, cells_path, min_down)
     n_sleeping = build_sleeping(out_path, cells_path)
     detect_s = time.perf_counter() - t1
 
     meta = {"rows": rows, "workers": workers, "ingest_seconds": round(ingest_s, 3),
             "rows_per_sec": round(rows / ingest_s), "detect_seconds": round(detect_s, 3),
-            "incidents": n_incidents, "sleeping_cells": n_sleeping}
+            "min_down_intervals": min_down, "incidents": n_incidents, "sleeping_cells": n_sleeping}
     con = sqlite3.connect(out_path)
     con.executemany("INSERT INTO meta VALUES (?, ?)", [(k, str(v)) for k, v in meta.items()])
     con.commit()
@@ -86,9 +87,12 @@ def main():
     ap.add_argument("--out", default="out/results.sqlite")
     ap.add_argument("--cells", default="data/cells.csv")
     ap.add_argument("--maintenance", default="data/maintenance.csv")
+    ap.add_argument("--min-down", type=int, default=MIN_DOWN_INTERVALS,
+                    help=f"R5 run length (default {MIN_DOWN_INTERVALS}; the baseline used "
+                         f"{ORIGINAL_MIN_DOWN_INTERVALS})")
     a = ap.parse_args()
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
-    run(a.input, a.out, a.workers, a.cells, a.maintenance)
+    run(a.input, a.out, a.workers, a.cells, a.maintenance, a.min_down)
 
 
 if __name__ == "__main__":     # required on Windows: spawned workers re-import this module

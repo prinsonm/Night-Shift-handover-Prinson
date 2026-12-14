@@ -61,6 +61,7 @@ def suspects_for_cell(cell, readings):
 
 def build_sleeping(db_path, cells_path):
     con = sqlite3.connect(db_path)
+    con.execute("DELETE FROM sleeping")               # safe to re-run, e.g. after a backfill
     decommissioned = load_decommissioned(cells_path)
     query = "SELECT cell_id, ts, volume_bytes, rrc_conn, avail_sec FROM intervals ORDER BY cell_id, ts"
     rows = []

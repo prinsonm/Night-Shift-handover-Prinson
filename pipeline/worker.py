@@ -18,6 +18,33 @@ def to_epoch(ts):
     return e
 
 
+def r3_volume(prev, counter):
+    """R3: traffic of this reading, given the previous counter in TIME order (None = first reading)."""
+    if prev is None:
+        return 0                         # first reading = 0
+    if counter >= prev:
+        return counter - prev            # normal delta
+    return counter                       # counter went down -> cell restarted
+
+
+def parse(row, vendors):
+    """Raw CSV row -> (cell, ts, seq, counter, prb, rrc, drops, attempts, avail, down). Shared with backfill."""
+    cell = row[CELL]
+    prb = float(row[PRB]) if row[PRB] != "" else None    # R7: empty stays empty
+    if prb is not None and vendors.get(cell) in PRB_RATIO_VENDORS:
+        prb *= 100                       # R7: ratio vendors -> percentage
+    avail = int(float(row[AVAIL]))
+    return (cell, row[TS], int(row[SEQ]), int(row[BYTES]), prb, int(row[RRC]),
+            int(row[DROPS]), int(row[ATTEMPTS]), avail,
+            1 if avail == 0 else 0)      # R4: down only when avail_sec == 0
+
+
+def interval_row(parsed, volume):
+    """Order of the intervals table: volume_bytes in 4th place, raw counter last."""
+    cell, ts, seq, counter, prb, rrc, drops, attempts, avail, down = parsed
+    return (cell, ts, seq, volume, prb, rrc, drops, attempts, avail, down, counter)
+
+
 def run_worker(in_q, out_q, vendors):
     pending = {}         # {ts_epoch: {cell_id: row}}: readings not final yet
     last_counter = {}    # {cell_id: previous dl_bytes_total in TIME order} for R3
@@ -26,25 +53,11 @@ def run_worker(in_q, out_q, vendors):
     late_dropped = 0
 
     def finalise(row):
-        cell = row[CELL]
-        counter = int(row[BYTES])
-        prev = last_counter.get(cell)
-        if prev is None:
-            volume = 0                   # R3: first reading = 0
-        elif counter >= prev:
-            volume = counter - prev      # R3: normal delta
-        else:
-            volume = counter             # R3: counter went down -> cell restarted
+        parsed = parse(row, vendors)
+        cell, counter = parsed[0], parsed[3]
+        volume = r3_volume(last_counter.get(cell), counter)
         last_counter[cell] = counter
-
-        prb = float(row[PRB]) if row[PRB] != "" else None   # R7: empty stays empty
-        if prb is not None and vendors.get(cell) in PRB_RATIO_VENDORS:
-            prb *= 100                   # R7: ratio vendors -> percentage
-
-        avail = int(float(row[AVAIL]))
-        return (cell, row[TS], int(row[SEQ]), volume, prb, int(row[RRC]),
-                int(row[DROPS]), int(row[ATTEMPTS]), avail,
-                1 if avail == 0 else 0)  # R4: down only when avail_sec == 0
+        return interval_row(parsed, volume)
 
     def flush(below):
         """Finalise every pending slot with ts < below, oldest first (= time order per cell)."""

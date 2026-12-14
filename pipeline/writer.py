@@ -5,6 +5,7 @@ SCHEMA = """
 CREATE TABLE intervals (
     cell_id TEXT, ts TEXT, ingest_seq INTEGER, volume_bytes INTEGER, prb_util REAL,
     rrc_conn INTEGER, drop_calls INTEGER, call_attempts INTEGER, avail_sec INTEGER, down INTEGER,
+    dl_bytes_total INTEGER,   -- raw counter, kept so R3 can be recomputed without the feed
     PRIMARY KEY (cell_id, ts)
 );
 CREATE TABLE incidents (
@@ -38,7 +39,7 @@ def run_writer(out_q, path, n_workers):
             finished += 1
             late_dropped += batch
             continue
-        con.executemany("INSERT INTO intervals VALUES (?,?,?,?,?,?,?,?,?,?)", batch)
+        con.executemany("INSERT INTO intervals VALUES (?,?,?,?,?,?,?,?,?,?,?)", batch)
     con.execute("INSERT INTO meta VALUES ('late_dropped', ?)", (str(late_dropped),))
     con.commit()
     con.close()

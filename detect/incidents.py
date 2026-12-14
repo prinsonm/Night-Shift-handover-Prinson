@@ -29,14 +29,14 @@ def load_windows(maintenance_path):
     return windows
 
 
-def cell_runs(con, decommissioned):
-    """R5 per cell: runs of MIN_DOWN_INTERVALS+ consecutive down intervals -> [(site, cell, start, end)]."""
+def cell_runs(con, decommissioned, min_down):
+    """R5 per cell: runs of min_down+ consecutive down intervals -> [(site, cell, start, end)]."""
     runs = []
     cell, run_start, last_down = None, None, None
 
     def close():
         # Number of down intervals in the run = (last - first) / 5 min + 1.
-        if run_start is not None and (last_down - run_start) // STEP + 1 >= MIN_DOWN_INTERVALS:
+        if run_start is not None and (last_down - run_start) // STEP + 1 >= min_down:
             runs.append((cell.rsplit("-", 1)[0], cell, run_start, last_down + STEP))
 
     for c, ts_str, down in con.execute("SELECT cell_id, ts, down FROM intervals ORDER BY cell_id, ts"):
@@ -86,11 +86,13 @@ def planned_ticket(site, start, end, windows):
     return None
 
 
-def build_incidents(db_path, maintenance_path, cells_path):
+def build_incidents(db_path, maintenance_path, cells_path, min_down=MIN_DOWN_INTERVALS):
+    """(Re)build the incidents table from intervals. min_down: R5 run length (config default)."""
     con = sqlite3.connect(db_path)
+    con.execute("DELETE FROM incidents")                # safe to re-run, e.g. after a backfill
     windows = load_windows(maintenance_path)
     rows = []
-    for site, cells, start, end in merge_by_site(cell_runs(con, load_decommissioned(cells_path))):
+    for site, cells, start, end in merge_by_site(cell_runs(con, load_decommissioned(cells_path), min_down)):
         ticket = planned_ticket(site, start, end, windows)
         rows.append((site, ",".join(sorted(cells)), fmt(start), fmt(end), 1 if ticket else 0, ticket))
     con.executemany("INSERT INTO incidents VALUES (?,?,?,?,?,?)", rows)
