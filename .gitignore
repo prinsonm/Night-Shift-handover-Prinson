@@ -1,0 +1,9 @@
+data/
+out/
+node_modules/
+web/dist/
+*.sqlite
+*.csv
+.venv/
+__pycache__/
+.env
