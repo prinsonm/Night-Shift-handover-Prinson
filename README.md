@@ -38,7 +38,7 @@ Tests: `pytest`
 
 ## What I found wrong in the data dictionary
 
-The dictionary says ALPHA and CHARLIE send `prb_util` as a percentage and BRAVO as a ratio 0–1. The data shows BRAVO and CHARLIE are swapped: ALPHA and BRAVO are percentages (median 49.21 and 49.18, max 99.5) and CHARLIE is the ratio (median 0.49, max 0.995). I followed the data: only CHARLIE is multiplied by 100.
+The dictionary says BRAVO sends `prb_util` as a ratio 0–1. The data shows CHARLIE sends the ratio and BRAVO sends a percentage: ALPHA min 0 / max 99.5, BRAVO min 0 / max 99.5, CHARLIE min 0 / max 0.995. The code follows the data: only CHARLIE is multiplied by 100.
 
 Evidence: run `python profile.py`.
 
@@ -56,7 +56,7 @@ Evidence: run `python profile.py`.
 - **Output:** results go to `out/results.sqlite`, in tables `intervals`, `incidents`, `sleeping` and `meta`.
 
 ### Incidents (R5, R6)
-- **R5:** an incident is 2 or more consecutive down intervals for one cell. <FILL: how a missing row inside a down run is handled.>
+- **R5:** an incident is 2 or more consecutive down intervals for one cell. A missing row inside a down run breaks the run: missing is not down (R4), so the intervals either side are not consecutive downs.
 - **Site merge:** incidents on cells of the same site that overlap in time are merged into one site incident.
 - **R6:** maintenance windows are given in IST and converted to UTC (−5:30). An incident is planned only if it falls fully inside an approved window for its site. Everything else is unplanned.
 - **Decommissioned cells:** silence after `decommissioned_at` is expected and is never treated as a fault.
