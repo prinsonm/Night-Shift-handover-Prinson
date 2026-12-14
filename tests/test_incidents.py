@@ -130,3 +130,15 @@ def test_decommissioned_cell_going_silent_is_not_an_incident(run_pipeline):
     assert incidents(con) == []
     d1 = con.execute("SELECT ts, down FROM intervals WHERE cell_id = 'D1-1' ORDER BY ts").fetchall()
     assert [tuple(r) for r in d1] == [("2026-12-07T00:00:00Z", 0), ("2026-12-07T00:05:00Z", 0)]
+
+
+def test_decommissioned_cell_down_rows_after_decommission_are_ignored(run_pipeline):
+    # D1-1 is decommissioned at 00:10 UTC but still sends avail_sec=0 at 00:05, 00:10, 00:15.
+    # Only 00:05 counts (before decommissioning): a single down interval, so no incident.
+    con = run_pipeline("""
+        1,2026-12-07T00:00:00Z,D1-1,1000,10,5,0,10,300
+        2,2026-12-07T00:05:00Z,D1-1,1000,0,0,0,0,0
+        3,2026-12-07T00:10:00Z,D1-1,1000,0,0,0,0,0
+        4,2026-12-07T00:15:00Z,D1-1,1000,0,0,0,0,0
+    """)
+    assert incidents(con) == []

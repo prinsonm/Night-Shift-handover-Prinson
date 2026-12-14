@@ -39,13 +39,19 @@ D1-1,D1,CL-01,ALPHA,700,decommissioned,2026-12-07T00:10:00Z
 def run_pipeline(tmp_path):
     """Return a function: (kpi_rows, maintenance_rows="", workers=1) -> sqlite3.Connection."""
 
+    calls = []
+
     def _run(kpi_rows, maintenance_rows="", workers=1):
         from pipeline.run import run  # imported here so collection works before the pipeline exists
 
-        kpi = tmp_path / "kpi.csv"
-        cells = tmp_path / "cells.csv"
-        maint = tmp_path / "maintenance.csv"
-        out = tmp_path / "results.sqlite"
+        # Own folder per call: a test may run twice, and Windows can't delete an open sqlite file.
+        calls.append(1)
+        d = tmp_path / f"run{len(calls)}"
+        d.mkdir()
+        kpi = d / "kpi.csv"
+        cells = d / "cells.csv"
+        maint = d / "maintenance.csv"
+        out = d / "results.sqlite"
         kpi.write_text(KPI_HEADER + "\n" + textwrap.dedent(kpi_rows).strip() + "\n")
         cells.write_text(CELLS)
         maint.write_text(MAINT_HEADER + "\n" + textwrap.dedent(maintenance_rows).strip() + "\n")
