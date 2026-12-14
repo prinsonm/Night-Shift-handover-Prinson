@@ -1,12 +1,10 @@
 """Incidents from the finished intervals table: R5 (runs + site merge) and R6 (planned vs unplanned)."""
 import csv
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
+from pipeline.config import INTERVAL_SEC as STEP, IST, MIN_DOWN_INTERVALS
 from pipeline.worker import to_epoch
-
-STEP = 300                                         # one interval = 5 minutes
-IST = timezone(timedelta(hours=5, minutes=30))     # maintenance times are India time
 
 
 def fmt(epoch):
@@ -32,13 +30,13 @@ def load_windows(maintenance_path):
 
 
 def cell_runs(con, decommissioned):
-    """R5 per cell: runs of 2+ consecutive down intervals -> [(site, cell, start, end)]."""
+    """R5 per cell: runs of MIN_DOWN_INTERVALS+ consecutive down intervals -> [(site, cell, start, end)]."""
     runs = []
     cell, run_start, last_down = None, None, None
 
     def close():
-        # A run of n downs spans n * 5 min; 2+ downs means end - start >= 2 intervals.
-        if run_start is not None and last_down - run_start >= STEP:
+        # Number of down intervals in the run = (last - first) / 5 min + 1.
+        if run_start is not None and (last_down - run_start) // STEP + 1 >= MIN_DOWN_INTERVALS:
             runs.append((cell.rsplit("-", 1)[0], cell, run_start, last_down + STEP))
 
     for c, ts_str, down in con.execute("SELECT cell_id, ts, down FROM intervals ORDER BY cell_id, ts"):

@@ -5,13 +5,15 @@
 import sqlite3
 import sys
 
+from pipeline.config import GB_BYTES
+
 DB = sys.argv[1] if len(sys.argv) > 1 else "out/results.sqlite"
 
 # A1: intervals has one row per (cell, interval) after R1, so counting rows = clean readings.
 A1 = "SELECT COUNT(*) FROM intervals"
 
 # A2: volume_bytes is the R3 delta per reading; sum all cells, all 48 h. 1 GB = 1e9 bytes.
-A2 = "SELECT ROUND(SUM(volume_bytes) / 1e9, 2) FROM intervals"
+A2 = f"SELECT ROUND(SUM(volume_bytes) / {GB_BYTES}.0, 2) FROM intervals"
 
 # A3: incidents are already R4 (down = avail 0), R5 (2+ consecutive, site-merged), R6 (planned flag).
 A3 = "SELECT COUNT(*) FROM incidents WHERE planned = 0"

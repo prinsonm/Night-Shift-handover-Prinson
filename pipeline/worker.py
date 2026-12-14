@@ -1,7 +1,7 @@
 """A worker owns the cells routed to it. It dedups, buffers, and finalises readings in time order."""
-from datetime import datetime, timezone
+from datetime import datetime
 
-LATE_LIMIT = 2 * 60 * 60     # R2: a row arrives at most 2 h after its interval (seconds)
+from pipeline.config import LATE_LIMIT_SEC, PRB_RATIO_VENDORS
 
 # Column positions in kpi_5min.csv
 SEQ, TS, CELL, BYTES, PRB, RRC, DROPS, ATTEMPTS, AVAIL = range(9)
@@ -38,8 +38,8 @@ def run_worker(in_q, out_q, vendors):
         last_counter[cell] = counter
 
         prb = float(row[PRB]) if row[PRB] != "" else None   # R7: empty stays empty
-        if prb is not None and vendors.get(cell) == "CHARLIE":
-            prb *= 100                   # R7: CHARLIE sends a ratio (data finding, not the dictionary)
+        if prb is not None and vendors.get(cell) in PRB_RATIO_VENDORS:
+            prb *= 100                   # R7: ratio vendors -> percentage
 
         avail = int(float(row[AVAIL]))
         return (cell, row[TS], int(row[SEQ]), volume, prb, int(row[RRC]),
@@ -72,7 +72,7 @@ def run_worker(in_q, out_q, vendors):
         # Watermark: nothing older than max_ts - 2 h can still arrive. Strict '<' because
         # a row exactly 2 h late is allowed. Our own max_ts is never ahead of the global
         # one, so this never finalises too early.
-        watermark = max_ts - LATE_LIMIT
+        watermark = max_ts - LATE_LIMIT_SEC
         if watermark > finalised_upto:
             flush(watermark)
             finalised_upto = watermark

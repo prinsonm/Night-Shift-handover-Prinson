@@ -1,0 +1,9 @@
+"""Rule constants in one place. Pipeline, detection and answers all read from here."""
+from datetime import timedelta, timezone
+
+INTERVAL_SEC = 300                               # one reading every 5 minutes
+LATE_LIMIT_SEC = 2 * 60 * 60                     # R2: a row arrives at most 2 h (24 intervals) late
+MIN_DOWN_INTERVALS = 2                           # R5: an incident is 2+ consecutive down intervals
+IST = timezone(timedelta(hours=5, minutes=30))   # R6: maintenance times are India time (UTC+05:30)
+PRB_RATIO_VENDORS = {"CHARLIE"}                  # R7: vendors sending 0-1 (data finding, not the dictionary)
+GB_BYTES = 1_000_000_000                         # R3 / A2: 1 GB = 1,000,000,000 bytes
