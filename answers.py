@@ -38,7 +38,7 @@ def main():
     a = ap.parse_args()
     b, af = values(a.before), values(a.after)
 
-    print(f"A1–A5 from {a.before}, A6–A7 from {a.after}\n")
+    print(f"A1-A5 from {a.before}, A6-A7 from {a.after}\n")
     print(f"A1 Clean readings:                       {b['clean']:,}")
     print(f"     SQL: {CLEAN}")
     print(f"A2 Total traffic:                        {b['traffic']:,.2f} GB")

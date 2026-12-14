@@ -15,14 +15,13 @@ python -m venv .venv
 # Mac/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 
-# 2. Put the three files from the assessment page into data/ (they are not committed)
-#    data/kpi_5min.csv  data/cells.csv  data/maintenance.csv
+# 2. Put the four files from the assessment page into data/ (they are not committed)
+#    data/kpi_5min.csv  data/cells.csv  data/maintenance.csv  data/kpi_late.csv
 
 # 3. Baseline: stream the feed with the original rules (incident = 2+ down intervals)
 python -m pipeline.run --input data/kpi_5min.csv --workers 4 --min-down 2 --out out/baseline.sqlite
 
 # 4. Change request: apply the late rows to a copy of the baseline (no feed re-read; incident = 3+)
-#    (also needs data/kpi_late.csv)
 python -m pipeline.backfill --late data/kpi_late.csv --from out/baseline.sqlite --db out/results.sqlite
 
 # 5. Print the seven answers (A1-A5 from the baseline, A6-A7 after the change) and a before/after table
@@ -107,14 +106,14 @@ A React page with no login, served from the FastAPI JSON endpoints:
 
 ## Performance
 
-Measured on <FILL: your laptop CPU / cores>, full file (278,569 rows):
+Measured on an Intel Core i5-8265U laptop (4 cores, 8 threads, Windows 11, Python 3.12), full file (278,569 rows). The runs alternated 1, 4, 1, 4, 1, 4 workers, and the table shows the median of 3. The time covers ingest only, from the first row read to the last interval written; incident and sleeping detection add about 4 s and are not included.
 
 | Workers | Time (s) | Rows / second |
 |--------:|---------:|--------------:|
-| 1       | <FILL>   | <FILL>        |
-| 4       | <FILL>   | <FILL>        |
+| 1       | 4.01     | 69,423        |
+| 4       | 2.57     | 108,445       |
 
-<FILL: one honest line on why 4 workers is or is not much faster, e.g. "the reader process and CSV parsing are the bottleneck at this file size, so extra workers help less than 4×".>
+4 workers is about 1.6× faster, not 4×. A single reader parses every CSV row and copies it to a worker over a queue, and a single process writes to sqlite. Those serial steps set the limit, not the per-cell work (single runs ranged 3.86–4.94 s and 2.20–2.92 s).
 
 ## Change request
 
@@ -170,10 +169,11 @@ How unplanned incidents went from 16 to 12:
 
 ## What I cut / would do next
 
-- <FILL: e.g. "No real live socket feed; the file is replayed as a stream.">
-- <FILL: e.g. "Sleeping-cell thresholds are fixed, not learned per cell.">
-- <FILL: e.g. "Console polls once at load; no live refresh.">
-- <FILL: anything you skipped because of time>
+- **No live socket feed.** The CSV is replayed as a stream, read row by row in arrival order. A real collector would feed the same reader from a socket or a queue.
+- **Fixed sleeping-cell thresholds.** The values in `pipeline/config.py` (≤ 100 KB, rrc 0, ≥ 6 intervals, day-1 ≥ 100 MB) were picked from this data's clear gap, not learned per cell or per hour. With more history, I would compare each cell against its own baseline for that time of day over several days.
+- **One full rebuild for the change request.** Adding the raw `dl_bytes_total` column meant re-running the main pipeline once. Late rows after that never need the feed. Storing the counter from the start would have avoided it.
+- **The UI is one page.** No routing, filters or live refresh: the console loads once. The cell-level view exists only as the sleeping-cell evidence chart, although `/api/cell/{id}` can serve any cell.
+- **Large Recharts bundle.** The production JS is about 575 kB (166 kB gzipped), mostly Recharts. It's fine for a local console; code-splitting the chart would trim it.
 
 ## Project layout
 
